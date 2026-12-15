@@ -1,0 +1,18 @@
+{
+  "name": "FoodBridge",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" }
+  },
+  "postCreateCommand": "npm ci && pip install -r mcp-servers/requirements.txt",
+  "forwardPorts": [3000, 8765, 8811, 8812, 8090],
+  "portsAttributes": {
+    "3000": { "label": "FoodBridge app", "onAutoForward": "openBrowser" },
+    "8765": { "label": "MCP gateway (SSE + WebSocket)" },
+    "8811": { "label": "foodbridge-donation-mcp" },
+    "8812": { "label": "foodbridge-inventory-mcp" },
+    "8090": { "label": "OCR / speech-to-text service" }
+  },
+  "containerEnv": { "DATABASE_DIR": "/workspaces/.data/pg", "DEMO_MODE": "true" },
+  "customizations": { "vscode": { "extensions": ["dbaeumer.vscode-eslint", "bradlc.vscode-tailwindcss", "ms-python.python"] } }
+}

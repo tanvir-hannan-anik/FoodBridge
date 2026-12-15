@@ -13,24 +13,39 @@
     "lint": "eslint",
     "i18n:check": "node scripts/i18n-check.mjs",
     "i18n:test": "npx tsx scripts/i18n-smoke.ts",
-    "mcp:test": "npx tsx --conditions=react-server scripts/mcp-smoke.ts"
+    "mcp:test": "npx tsx --conditions=react-server scripts/mcp-smoke.ts",
+    "rag:test": "npx tsx --conditions=react-server scripts/rag-smoke.ts",
+    "platform:test": "npx tsx scripts/platform-smoke.ts",
+    "mcp:gateway": "npx tsx --conditions=react-server scripts/mcp-gateway.ts",
+    "mcp:stdio": "npx tsx --conditions=react-server scripts/mcp-stdio.ts",
+    "llm:eval": "npx tsx scripts/local-llm-eval.ts",
+    "docs:features": "npx tsx scripts/feature-map.ts",
+    "tunnel": "node scripts/tunnel.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.129.0",
     "@electric-sql/pglite": "^0.5.8",
+    "@electric-sql/pglite-pgvector": "^0.0.9",
     "@langchain/core": "^1.2.13",
     "@langchain/langgraph": "^1.4.18",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "bcryptjs": "^3.0.3",
+    "chart.js": "^4.6.3",
     "drizzle-orm": "^0.45.3",
+    "fast-xml-parser": "^5.12.1",
     "jose": "^6.2.12",
     "leaflet": "^1.9.4",
     "next": "16.3.6",
     "pg": "^8.23.0",
     "react": "19.2.8",
+    "react-chartjs-2": "^6.0.0",
     "react-dom": "19.2.8",
+    "read-excel-file": "^9.3.28",
+    "recharts": "^3.11.3",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.0",
+    "unpdf": "^3.1.0",
+    "ws": "^8.23.2",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -40,9 +55,11 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

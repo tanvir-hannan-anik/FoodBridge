@@ -1,6 +1,7 @@
 import {
   boolean,
   customType,
+  bigserial,
   doublePrecision,
   index,
   primaryKey,
@@ -90,6 +91,9 @@ export const NOTIFICATION_TYPES = [
   // Orders received over chat (n8n → Supabase, Segment 23)
   "chat_order_assigned",
   "chat_order_update",
+  // AI & data platform (Segment 24): inventory intelligence and IoT cold-chain sensors
+  "inventory_alert",
+  "sensor_alert",
 ] as const;
 
 /** Admin food-safety hold: FLAGGED = paused for review (not matchable), DISABLED = withdrawn as unsafe. */
@@ -571,3 +575,155 @@ export const docsSettings = pgTable("docs_settings", {
   revision: integer("revision").notNull().default(1),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ------------------------------------------------------------------ Segment 24: AI & data platform */
+
+/** What an API token may do. Every endpoint still applies the owner's role and ownership rules on top. */
+export const API_SCOPES = ["read", "donations:write", "inventory:write", "webhooks", "ml:publish"] as const;
+export type ApiScope = (typeof API_SCOPES)[number];
+
+/**
+ * Personal access tokens for machine clients: the Python MCP servers, agent frameworks (AutoGen,
+ * OpenAI Agents SDK, Google ADK), Zapier, Airflow and MCP clients (Cursor, VS Code, Claude).
+ * Only a SHA-256 hash is stored; the token acts as its owner, with that owner's role.
+ */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    /** Comma-separated ApiScope values. */
+    scopes: text("scopes").notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("api_tokens_hash_idx").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
+);
+
+export const INVENTORY_STATUSES = ["IN_STOCK", "DISCOUNTED", "DONATED", "SOLD", "WASTED"] as const;
+export type InventoryStatus = (typeof INVENTORY_STATUSES)[number];
+
+/** Where an inventory row came from (data acquisition channel). */
+export const INVENTORY_SOURCES = ["manual", "csv", "xlsx", "json", "xml", "pdf", "markdown", "html", "image", "audio", "email", "api"] as const;
+export type InventorySource = (typeof INVENTORY_SOURCES)[number];
+
+/** A shop's / supermarket's stock line, used by inventory intelligence (near-expiry, waste risk, discount-or-donate). */
+export const inventoryItems = pgTable(
+  "inventory_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    sku: text("sku"),
+    name: text("name").notNull(),
+    category: text("category").$type<FoodCategory>().notNull(),
+    quantity: real("quantity").notNull(),
+    unit: text("unit").$type<Unit>().notNull(),
+    unitPrice: real("unit_price"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    deviceId: uuid("device_id"),
+    source: text("source").$type<InventorySource>().notNull().default("manual"),
+    status: text("status").$type<InventoryStatus>().notNull().default("IN_STOCK"),
+    discountPct: integer("discount_pct"),
+    donationId: uuid("donation_id").references(() => donations.id, { onDelete: "set null" }),
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("inventory_owner_idx").on(t.ownerId, t.status, t.expiresAt)],
+);
+
+export const DEVICE_KINDS = ["fridge", "freezer", "room", "vehicle"] as const;
+export type DeviceKind = (typeof DEVICE_KINDS)[number];
+
+/** IoT cold-chain sensor (fridge/freezer/van) owned by a donor. Posts readings with its own device key. */
+export const iotDevices = pgTable(
+  "iot_devices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").$type<DeviceKind>().notNull(),
+    keyHash: text("key_hash").notNull(),
+    minTemp: real("min_temp").notNull(),
+    maxTemp: real("max_temp").notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("iot_devices_key_idx").on(t.keyHash), index("iot_devices_owner_idx").on(t.ownerId)],
+);
+
+/** Time series from IoT sensors (streaming ingestion). */
+export const sensorReadings = pgTable(
+  "sensor_readings",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    deviceId: uuid("device_id").notNull().references(() => iotDevices.id, { onDelete: "cascade" }),
+    temperature: real("temperature").notNull(),
+    humidity: real("humidity"),
+    anomaly: boolean("anomaly").notNull().default(false),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("sensor_readings_device_idx").on(t.deviceId, t.recordedAt)],
+);
+
+/**
+ * Model registry: artifacts trained offline by data-platform/ml (scikit-learn, PyTorch, Prophet /
+ * statsmodels) and published through POST /api/v1/ml/models. The app runs inference from the
+ * latest version (lib/insights); without one it uses the documented baseline.
+ */
+export const mlModels = pgTable(
+  "ml_models",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    version: text("version").notNull(),
+    framework: text("framework").notNull(),
+    payload: text("payload").notNull(),
+    metrics: text("metrics"),
+    publishedBy: uuid("published_by").references(() => users.id, { onDelete: "set null" }),
+    trainedAt: timestamp("trained_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("ml_models_name_version_idx").on(t.name, t.version)],
+);
+
+export const WEBHOOK_EVENTS = ["donation.created", "donation.status_changed", "inventory.alert", "sensor.alert"] as const;
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+/** REST-hook subscriptions (Zapier, n8n, Make…): we POST matching events to target_url. */
+export const webhookSubscriptions = pgTable(
+  "webhook_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    event: text("event").$type<WebhookEvent>().notNull(),
+    targetUrl: text("target_url").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("webhook_subscriptions_event_idx").on(t.event)],
+);
+
+/** Outbox of integration events: written inside the business transaction, delivered by housekeeping. */
+export const integrationEvents = pgTable(
+  "integration_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    event: text("event").$type<WebhookEvent>().notNull(),
+    ownerIds: text("owner_ids").notNull(),
+    payload: text("payload").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("integration_events_pending_idx").on(t.deliveredAt, t.createdAt)],
+);
+
+export type ApiToken = typeof apiTokens.$inferSelect;
+export type InventoryItem = typeof inventoryItems.$inferSelect;
+export type IotDevice = typeof iotDevices.$inferSelect;
+export type SensorReading = typeof sensorReadings.$inferSelect;
+export type MlModel = typeof mlModels.$inferSelect;

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MonthlyMealsChart, ShareDoughnut } from "@/components/charts/report-charts";
 import { PageHeader } from "@/components/layout/page-header";
 import { BreakdownTable, monthLabel, ReportSummary } from "@/components/reports/report-view";
-import { Card, Input } from "@/components/ui";
+import { Card, CardBody, CardHeader, Input } from "@/components/ui";
 import type { FoodCategory } from "@/db/schema";
 import { requireRole } from "@/lib/auth/dal";
 import { CATEGORY_LABEL } from "@/lib/donations/meta";
@@ -45,6 +46,23 @@ export default async function NgoReportPage({ searchParams }: PageProps<"/ngo/re
       </Card>
 
       <ReportSummary row={report.summary} audience="ngo" />
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[3fr_2fr]">
+        <Card>
+          <CardHeader title="Meals over time" description="Chart.js · donated, distributed and expired meals by month posted." />
+          <CardBody>
+            <MonthlyMealsChart
+              points={[...report.byMonth].reverse().map((r) => ({ label: monthLabel(r.key, i18n), postedMeals: r.postedMeals, mealsDelivered: r.mealsDelivered, expiredMeals: r.expiredMeals }))}
+            />
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="Meals by food category" />
+          <CardBody>
+            <ShareDoughnut label="Meals by food category" slices={report.byCategory.map((r) => ({ label: t(CATEGORY_LABEL[r.key as FoodCategory] ?? r.key), value: r.postedMeals }))} />
+          </CardBody>
+        </Card>
+      </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
         <BreakdownTable title="By month" description="When the donation was posted." first="Month" rows={report.byMonth} label={(k) => monthLabel(k, i18n)} audience="ngo" />

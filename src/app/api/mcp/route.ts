@@ -1,19 +1,25 @@
-import { getCurrentUser } from "@/lib/auth/dal";
+import { apiError, authenticateApi } from "@/lib/api/auth";
 import { handleMcpRequest } from "@/lib/mcp/http";
-import { rateLimited } from "@/lib/rate-limit";
+
+/*
+ * FoodBridge MCP server over Streamable HTTP (stateless, JSON responses).
+ * Auth: the signed-in session cookie (same origin) or `Authorization: Bearer fbk_…` (a personal
+ * API token with the "read" scope) for external MCP clients: Cursor, VS Code, Claude, LangGraph,
+ * AutoGen, OpenAI Agents SDK, Google ADK. Tools are read-only and scoped to the token's owner.
+ * Other transports of the same server: stdio (scripts/mcp-stdio.ts), legacy SSE and WebSocket
+ * (scripts/mcp-gateway.ts).
+ */
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
-  const user = await getCurrentUser();
-  if (!user) return new Response("Authentication required", { status: 401 });
-  if (user.status !== "active") return new Response("Forbidden", { status: 403 });
-  if (rateLimited(`mcp:${user.id}`, 60, 60_000)) return new Response("Too many requests", { status: 429 });
-  return handleMcpRequest(request, user);
+  const caller = await authenticateApi(request, { scope: "read" });
+  if (caller instanceof Response) return caller;
+  return handleMcpRequest(request, caller.user);
 }
 
-export function GET() { return new Response("Streaming sessions are not supported", { status: 405, headers: { Allow: "POST" } }); }
+export function GET() {
+  return apiError(405, "This endpoint is stateless Streamable HTTP: POST JSON-RPC. For SSE or WebSocket use the MCP gateway (scripts/mcp-gateway.ts).");
+}
 export const DELETE = GET;

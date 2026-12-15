@@ -1,0 +1,9 @@
+---
+description: Data platform (Python) rules
+globs: ["data-platform/**", "src/lib/insights/**", "src/lib/intake/**"]
+alwaysApply: false
+---
+- Feature contract: `data-platform/foodbridge_data/ml/features.py` must match `FEATURES` / `PERISHABILITY` / `CONDITION_SCORE` in `src/lib/insights/waste-risk.ts`.
+- Models are published only via `POST /api/v1/ml/models` (admin token, `ml:publish`). The payload must pass `modelPayloadSchema`.
+- Analytics read only the PII-free `analytics_*` views and id/category/status columns. Never export names, phones, emails, addresses or coordinates.
+- Synthetic data is labelled (`--synthetic` and a `-synthetic` version suffix). Never report its metrics as real.

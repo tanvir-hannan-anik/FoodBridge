@@ -11,6 +11,9 @@ npm run dev      # http://localhost:3000
 npm run build    # also runs the TypeScript check
 npm run lint     # eslint (next config)
 npx tsc --noEmit # quick type check
+npm run platform:test  # Segment 24 end to end (API tokens, REST, imports, IoT, models, webhooks, MCP transports)
+npm run rag:test       # retrieval stack;  npm run mcp:test  # MCP tools + LangGraph client
+npm run docs:features  # regenerate docs/FEATURE_MAP.md (fails on a missing path)
 ```
 
 There is no test suite. Verify changes with `npx tsc --noEmit`, `npx eslint src` and `npm run build`, then click through the flow in a browser.
@@ -43,8 +46,14 @@ src/lib/<domain>/       meta.ts (labels, tones, derived stages: client-safe) + s
                         allocation, history), dispatch (volunteer offers), volunteer, location (pins, live, role maps),
                         safety (rules, admin hold, expiry warnings), notifications (notify, outbox, channels), admin,
                         analytics (dashboard period buckets), reports (report tables + CSV export), integrations (chat via n8n)
-src/lib/ai/             AI assistant (separate layer): provider.ts (only file calling an LLM: Gemini → OpenRouter → Claude), graph.ts (LangGraph),
+src/lib/ai/             AI assistant (separate layer): llm/ (only code calling an LLM: Gemini → OpenRouter → Claude → OpenAI → Grok → local; provider.ts re-exports it), graph.ts (LangGraph),
                         knowledge.ts + rag.ts (approved docs, BM25), context.ts (rule-based "tools"), schemas.ts, history.ts
+                        retrieval/ (pgvector, semantic + contextual chunks, knowledge graph, graph RAG, agentic RAG), optimize/ (Graphify, Caveman,
+                        token savings), agents/hermes.ts
+src/lib/api/, api-tokens/  REST API v1 (src/app/api/v1) + personal API tokens (fbk_…, hashed, scoped)
+src/lib/inventory, intake, iot, insights, webhooks, cache   Segment 24 (see below)
+src/lib/mcp/            MCP server, in-app client, Streamable HTTP handler, SSE + WebSocket gateway (transports/)
+mcp-servers/, agents/, data-platform/   Python: 2 MCP servers, AutoGen/OpenAI Agents/ADK agents, ML + storage + Airflow
 src/lib/geo.ts          client-safe distance (haversine), formatting, Google Maps links
 src/lib/csv.ts          CSV writer (formula-injection safe) for admin exports
 src/lib/housekeeping.ts throttled expiry + matching, run from app/(app)/layout.tsx and /api/cron/housekeeping
@@ -74,6 +83,13 @@ src/components/map/     Leaflet maps (lazy-loaded), LocationPicker, DeliveryMap 
 - **Reports & exports** (`lib/reports`): one set of aggregate queries over donations (filters: date posted, location, donor type, status, NGO) feeds `/admin/reports`, `/ngo/reports` and CSV. Exports are admin-only, logged as `data_export`, and never include emails, phones, home addresses, coordinates, photos or password hashes; `toCsv` neutralises spreadsheet formulas. Dashboards' "over time" cards use `lib/analytics` (deliveries counted at the DELIVERED event, in the app timezone).
 - **Chat integration** (`lib/integrations`, `POST /api/integrations/inbound`, Bearer `INTEGRATION_SECRET`): n8n forwards messages, we answer `{ reply }`. Accounts are linked with a one-time code (hashed, 15 min). DONATE/NEED drafts are validated with the same zod schemas as the web forms and created only after YES (`pending_draft`). Chat apps receive only `CHAT_CATEGORIES` updates, addressed to the linked id. The website stays the source of truth; see `integrations/n8n/README.md`.
 - **Chat orders (Segment 23, `lib/chat-orders`)**: n8n also stores messages in Supabase (`donations` = shop offers, `requests` = NGO requests, free Bangla text). `supabase.ts` is the only file that talks to Supabase. `syncChatOrders()` (throttled 30 s; NGO page + housekeeping) mirrors them into `chat_orders`; they are **not** FoodBridge donations and never go through `transitionDonation`. A verified NGO assigns a waiting offer to an available volunteer (`/ngo/chat-orders`): NEW → ASSIGNED → PICKED_UP → DELIVERED; hand-back/cancel → NEW. Assigning claims the Supabase row atomically (`claimInSource`); later status changes are written back best-effort (`push_pending`, retried by sync). Supabase only decides NEW ↔ CLOSED for unassigned rows. Volunteers see them on `/volunteer/tasks#chat-orders`. Blocking an account calls `releaseChatOrdersOf()`.
+- **Segment 24 — AI & data platform.** `docs/FEATURE_MAP.md` (generated from `src/lib/docs/capabilities.ts`, `npm run docs:features`) maps every capability to code; keep it in step when adding one.
+  - REST API v1 and every MCP transport authenticate with `authenticateApi()` (Bearer API token or same-origin session, scope check, 120/min) and call the **same services** as actions. `/api/v1/donations/*` never changes status except through the existing service functions (`acceptRequest`, `acceptMatch`, `acceptTask`, `confirmPickup`, … → `transitionInTx`).
+  - Inventory intelligence (`lib/inventory`): stock lines are **not** donations. Waste risk = `predictWasteRisk()` (latest published `waste_risk_mlp` → `waste_risk` → documented `BASELINE`), action = `recommendAction()` rule engine. "Donate" only pre-fills `/donor/donate?draft=`.
+  - Models are trained in Python (`data-platform`) and published to `ml_models` via `POST /api/v1/ml/models`; inference stays in TypeScript. `ml/features.py` must match `FEATURES` in `lib/insights/waste-risk.ts`.
+  - IoT: devices authenticate with a hashed `fbd_` key; `ingestReadings()` flags anomalies (learned band or preset, robust z) and sends at most one `sensor_alert` per 30 min.
+  - Integrations outbox: `emitEvent(tx, …)` inside the same transaction (donation created/status changed, inventory/sensor alerts); `flushIntegrationEvents()` (housekeeping) signs and delivers to Zapier/n8n subscriptions. Payloads never contain contact details.
+  - Prompt caching: put stable prompt text in `askStructured({ cachePrefix })`. Analytics views `analytics_*` are PII-free; external BI tools read only those.
 - **AI never decides**: the assistant (LangGraph in `lib/ai/graph.ts`) only answers from `knowledge.ts`, drafts forms the user submits, and orders rule-based suggestions from `context.ts` (links never come from the model). It must not write to the database or be used by matching, expiry, safety or permissions. All LLM calls go through `askStructured()` in `lib/ai/provider.ts`: it tries each configured provider in order and zod-validates the JSON reply, so a busy or wrong provider falls through to the next.
 - **Auth is re-checked in the database** by `requireRole()` / `requireUser()` in every page, action and route handler. The proxy is only an optimisation. Actions for a restricted role also check `status === "active"` (verified NGOs and volunteers only).
 - Ownership is enforced in the service query itself: `restrictToDonor` / `restrictToNgo` / `restrictToVolunteer`, or `WHERE donor_id = …`. Don't trust IDs coming from the client.
@@ -144,6 +160,7 @@ Work has been delivered in numbered segments; the DDL comments in `src/db/index.
 - **Segment 18 — Data & reporting** — admin reports (summary, by month/area/donor type/category) with filters and CSV exports (report, donations, deliveries, requests, users), NGO report page.
 - **Segment 23 — Chat orders** — Supabase inbox (n8n) mirrored into `chat_orders`, NGO page to assign shop offers to volunteers, volunteer pickup/delivery, status written back to Supabase.
 - **Segment 22 — Nationwide landing + donor replies** — landing copy for all of Bangladesh ("তাদের মুখে হাসি ফোটান"), hero crossfade, Bangladesh charts and news, hunger photo grid, "What FoodBridge is doing" story timeline, SDG section with goal images, Donate money (UI only, payments not connected), visitor chat helper, donors replying to / posting food for NGO needs. New landing images live in `public/images/landing` (converted from `public/new-image`).
+- **Segment 24 — AI & data platform** — LLM gateway (Gemini, Claude, ChatGPT, Grok, OpenRouter/Llama, local Ollama/llama.cpp/GPT4All), Anthropic/Gemini prompt caching, Graphify + Caveman token optimisation, pgvector RAG with semantic/contextual chunking, graph RAG and agentic RAG, API tokens + REST API v1, MCP over HTTP/stdio/SSE/WebSocket, Python MCP servers (donation, inventory) and agents (AutoGen, OpenAI Agents SDK, Google ADK, Hermes), inventory intelligence with multi-format intake (CSV/XLSX/JSON/XML/MD/HTML/PDF/OCR/speech), IoT sensors with SSE, forecasting/anomaly/rule engine/model registry, Zapier/n8n webhooks, Recharts/Chart.js, Python data platform (DuckDB, Delta, Neo4j, MongoDB, Airflow), Metabase/Superset compose, tunnels, AI-DLC docs.
 
 ### Known gaps (planned before launch)
 

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { createToken, revokeToken } from "@/app/actions/api-tokens";
+import { ApiTokens } from "@/components/api-tokens";
 import { ChatLinks } from "@/components/integrations/chat-links";
 import { NgoProfileForm } from "@/components/ngo/ngo-forms";
 import { NotificationPrefsForm } from "@/components/notification-prefs";
@@ -14,6 +16,7 @@ import { configuredChannels } from "@/lib/notifications/channels";
 import { listChannelLinks } from "@/lib/integrations/service";
 import { CHAT_CHANNELS } from "@/db/schema";
 import { getI18n } from "@/lib/i18n-server";
+import { allowedScopes, listApiTokens } from "@/lib/api-tokens/service";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -22,8 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ProfilePage() {
   const user = await requireUser();
-  const chatLinks = await listChannelLinks(user.id);
-  const { t, date } = await getI18n();
+  const [chatLinks, tokens] = await Promise.all([listChannelLinks(user.id), listApiTokens(user.id)]);
+  const { t, date, relative } = await getI18n();
   const point = user.lat !== null && user.lng !== null ? { lat: user.lat, lng: user.lng } : null;
   const initials = user.name
     .split(/\s+/)
@@ -140,6 +143,21 @@ export default async function ProfilePage() {
             whatsappNumber={process.env.NEXT_PUBLIC_WHATSAPP_NUMBER}
             messengerPage={process.env.NEXT_PUBLIC_MESSENGER_PAGE}
             links={CHAT_CHANNELS.map((channel) => ({ channel, linked: chatLinks.some((l) => l.channel === channel && l.linkedAt) }))}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="API tokens"
+          description="Connect AI agents, MCP clients (Cursor, VS Code, Claude), Zapier or n8n to your account. They act as you, only with the permissions you tick."
+        />
+        <CardBody>
+          <ApiTokens
+            tokens={tokens.map((tk) => ({ id: tk.id, name: tk.name, scopes: tk.scopes, lastUsed: tk.lastUsedAt ? relative(tk.lastUsedAt) : null, created: date(tk.createdAt) }))}
+            scopes={allowedScopes(user.role)}
+            create={createToken}
+            revoke={revokeToken}
           />
         </CardBody>
       </Card>

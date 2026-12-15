@@ -99,4 +99,28 @@ Food shows as Safe, Expiring soon or Expired. Expired food is removed from match
     audience: "all",
     body: `Each dashboard shows only what you need: donors see active and completed donations and meals donated; NGOs see available food, active requests, food received and meals served; volunteers see active tasks, deliveries and meals delivered. The "over time" card can show the last 7 days, 30 days, 90 days or 12 months. NGOs also have a Report page with food received and meals served by month and category.`,
   },
+  {
+    id: "inventory",
+    title: "Inventory intelligence for shops and restaurants",
+    audience: "donor",
+    body: `Donors who run a shop, restaurant, bakery or supermarket can track stock on the Inventory page (/donor/inventory). Import your stock list as CSV, Excel, JSON, XML, Markdown or HTML, a PDF delivery note, a photo of a stock sheet (read with OCR) or a voice note (speech-to-text), or add items by hand. Each item gets a waste-risk score from a trained model that looks at time left before expiry, how perishable the food is, today's weather and whether its fridge sensor went out of range. Simple rules then suggest an action: keep selling, discount 20, 30 or 50 percent, donate now, check storage, or remove it from sale once expired. "Donate" opens the donation form already filled in; you still check it and post it. High-risk items also send you an inventory alert.`,
+  },
+  {
+    id: "sensors",
+    title: "Fridge and delivery-box temperature sensors",
+    audience: "donor",
+    body: `On the Inventory page you can add temperature sensors for a fridge, freezer, store room or delivery box. Each sensor gets a device key, shown once, which the device (or an MQTT bridge) uses to send readings to /api/iot/readings. Safe ranges: fridge 0–5 °C, freezer −25 to −15 °C. A reading outside the safe range, or one far from the sensor's recent pattern, is flagged and you get a sensor alert (at most every 30 minutes per sensor). Readings appear live on the page, and an out-of-range fridge raises the waste risk of the items stored in it.`,
+  },
+  {
+    id: "api-agents",
+    title: "API tokens, AI agents and automations",
+    audience: "all",
+    body: `In Profile → API tokens you can create a personal token to connect tools to your account: AI agents and MCP clients such as Cursor, VS Code or Claude (FoodBridge MCP servers over HTTP, stdio, SSE or WebSocket), Zapier or n8n automations (events like donation created, status changed, inventory alert, sensor alert), or your own scripts using the REST API at /api/v1. A token acts as you, only with the permissions you tick, and is shown once; revoke it any time. Tools still follow every FoodBridge rule: the same food-safety checks, only your own records, and no step can be skipped.`,
+  },
+  {
+    id: "ai-data-admin",
+    title: "AI & data page for admins",
+    audience: "admin",
+    body: `The AI & data page (/admin/insights) shows a 14-day donation forecast with its likely range, unusual days found by anomaly detection, sensor alerts and stock expiring in the next 48 hours, the trained models published by the data platform (waste risk, donation forecast, sensor bands), and the assistant's state: which language models are on and in what order, tokens used and served from cache, the knowledge index (vector store, knowledge graph) and how many prompt tokens Graphify and Caveman compression saved. It is read-only.`,
+  },
 ];

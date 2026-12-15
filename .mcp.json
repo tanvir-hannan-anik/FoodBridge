@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "foodbridge": {
+      "type": "http",
+      "url": "${FOODBRIDGE_URL:-http://localhost:3000}/api/mcp",
+      "headers": { "Authorization": "Bearer ${FOODBRIDGE_API_TOKEN}" }
+    },
+    "foodbridge-stdio": {
+      "command": "npx",
+      "args": ["tsx", "scripts/mcp-stdio.ts"],
+      "env": { "FOODBRIDGE_MCP_URL": "${FOODBRIDGE_URL:-http://localhost:3000}/api/mcp", "FOODBRIDGE_API_TOKEN": "${FOODBRIDGE_API_TOKEN}" }
+    },
+    "foodbridge-donation-mcp": { "type": "http", "url": "http://127.0.0.1:8811/mcp" },
+    "foodbridge-inventory-mcp": { "type": "http", "url": "http://127.0.0.1:8812/mcp" },
+    "supabase": {
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp-server-supabase@latest", "--read-only", "--project-ref=${SUPABASE_PROJECT_REF}"],
+      "env": { "SUPABASE_ACCESS_TOKEN": "${SUPABASE_ACCESS_TOKEN}" }
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./docs", "./data-platform", "./integrations"]
+    }
+  }
+}

@@ -72,6 +72,28 @@ Every day, restaurants, hotels and homes throw away food that is still safe to e
 - **WhatsApp / Messenger bot** through n8n: link an account, post a donation or food need by chat, and receive status updates.
 - **AI assistant** that answers questions from approved help content and drafts forms for the user to review. It never makes decisions or writes to the database. Without an API key it runs in a simple help mode.
 
+### AI & data platform
+The full map from each capability to its code is in [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md); the REST API is in [docs/API.md](docs/API.md).
+- **Inventory intelligence** for shops and restaurants:
+  - import stock from CSV, Excel, JSON, XML, Markdown, HTML, PDF, photos (OCR) or voice notes (speech-to-text);
+  - each item gets a waste-risk score from a trained model and a keep / discount / donate suggestion;
+  - fridge sensors send live readings over SSE and raise anomaly alerts.
+- **Admin "AI & data" page:**
+  - a 14-day donation forecast (Recharts) and unusual days;
+  - trained models and language-model usage, including prompt-cache hits;
+  - the state of the RAG index and the prompt-compression savings.
+- **Assistant stack:**
+  - one LLM gateway for Gemini, Claude, ChatGPT, Grok, OpenRouter (Llama) and local models (Ollama / llama.cpp / GPT4All);
+  - Anthropic prompt caching and Gemini context caching;
+  - Graphify and Caveman token optimisation;
+  - pgvector RAG with semantic and contextual chunking, a knowledge graph, graph RAG and agentic RAG.
+- **Integrations and automation:**
+  - personal API tokens and the REST API v1;
+  - the FoodBridge MCP server over Streamable HTTP, stdio, SSE and WebSocket, plus two Python MCP servers (donation, inventory);
+  - agents built with AutoGen, the OpenAI Agents SDK, Google ADK and Hermes;
+  - Zapier and n8n webhooks, and an Airflow pipeline;
+  - Chart.js report charts, and Metabase / Superset dashboards over PII-free analytics views.
+
 ## How it works
 
 ```mermaid
@@ -154,6 +176,12 @@ Donors, NGOs and volunteers can also register at `/register`. New NGO and volunt
 | `npm run start` | Serve the production build |
 | `npm run lint` | Run ESLint |
 | `npx tsc --noEmit` | Type-check only |
+| `npm run platform:test` | End-to-end smoke test of the AI & data platform (temporary database) |
+| `npm run rag:test` / `npm run mcp:test` | Retrieval stack / MCP server and assistant smoke tests |
+| `npm run mcp:gateway` / `npm run mcp:stdio` | MCP over SSE + WebSocket (port 8765) / stdio |
+| `npm run llm:eval` | Compare local LLMs (Ollama, llama.cpp, GPT4All) on donation extraction |
+| `npm run docs:features` | Regenerate `docs/FEATURE_MAP.md` |
+| `npm run tunnel -- <tool>` | Public URL via ngrok, cloudflared, localtunnel, Pinggy, Serveo, PageKite, Expose, frp or Codespaces |
 
 ## Configuration
 
@@ -200,7 +228,10 @@ src/
 │   ├── admin/            Admin management, monitoring and the activity log
 │   ├── notifications/    In-app notices, outbox and channel adapters
 │   ├── reports/          Report queries and CSV exports
-│   ├── ai/               Assistant (LangGraph, knowledge base, provider fallback)
+│   ├── ai/               Assistant: llm/ gateway, retrieval/ (RAG), optimize/ (token savings), agents/
+│   ├── api/, api-tokens/ REST API v1 and personal API tokens
+│   ├── mcp/              MCP server, client and transports (HTTP, SSE, WebSocket)
+│   ├── inventory/, intake/, iot/, insights/, webhooks/, cache/   Inventory intelligence, file intake, sensors, ML, outbox, KV
 │   ├── integrations/     WhatsApp / Messenger through n8n
 │   └── validation.ts     Every zod form schema
 ├── app/
@@ -210,6 +241,11 @@ src/
 │   └── api/              Route handlers (exports, cron, live location, assistant, integrations)
 └── components/           Design system (ui/), layout, maps and portal-specific components
 integrations/n8n/         Starter n8n workflow for WhatsApp / Messenger
+mcp-servers/              Python MCP servers: foodbridge-donation-mcp, foodbridge-inventory-mcp
+agents/                   AutoGen, OpenAI Agents SDK and Google ADK agents using the MCP servers
+data-platform/            Python ingestion, ML training, warehouse/lakehouse/graph/NoSQL, Airflow DAG
+deploy/                   Analytics stack (Metabase, Superset, Redis, Neo4j, MongoDB, Ollama) and tunnels
+aidlc-docs/               AI-DLC requirements, design and audit records
 ```
 
 Contributor notes on architecture rules and invariants are in [CLAUDE.md](CLAUDE.md).

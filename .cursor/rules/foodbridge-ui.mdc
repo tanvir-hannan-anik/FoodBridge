@@ -1,0 +1,9 @@
+---
+description: UI, i18n and accessibility rules
+globs: ["src/app/**/*.tsx", "src/components/**/*.tsx"]
+alwaysApply: false
+---
+- Every user-facing string goes through `t()` (keyed by its English text). Add the Bangla to `src/lib/bn/<area>.ts` and run `npm run i18n:check`.
+- Use the primitives in `src/components/ui` and the design tokens in `globals.css`. Never use `text-ink-400` for text.
+- Forms: a zod schema in `validation.ts`, a server action returning `FormState`, and `useFormAction` on the client.
+- Mobile first. Portals have a bottom tab bar.

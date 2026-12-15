@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "no
 import os from "node:os";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle as drizzlePostgres } from "drizzle-orm/node-postgres";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import bcrypt from "bcryptjs";
@@ -373,6 +374,102 @@ CREATE TABLE IF NOT EXISTS docs_settings (
   revision integer NOT NULL DEFAULT 1,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Segment 24: AI & data platform (API tokens, inventory intelligence, IoT sensors, model registry, webhooks, BI views)
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  token_hash text NOT NULL,
+  scopes text NOT NULL,
+  last_used_at timestamptz,
+  revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS api_tokens_hash_idx ON api_tokens (token_hash);
+CREATE INDEX IF NOT EXISTS api_tokens_user_idx ON api_tokens (user_id);
+CREATE TABLE IF NOT EXISTS iot_devices (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('fridge','freezer','room','vehicle')),
+  key_hash text NOT NULL,
+  min_temp real NOT NULL,
+  max_temp real NOT NULL,
+  last_seen_at timestamptz,
+  alerted_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS iot_devices_key_idx ON iot_devices (key_hash);
+CREATE INDEX IF NOT EXISTS iot_devices_owner_idx ON iot_devices (owner_id);
+CREATE TABLE IF NOT EXISTS sensor_readings (
+  id bigserial PRIMARY KEY,
+  device_id uuid NOT NULL REFERENCES iot_devices(id) ON DELETE CASCADE,
+  temperature real NOT NULL,
+  humidity real,
+  anomaly boolean NOT NULL DEFAULT false,
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sensor_readings_device_idx ON sensor_readings (device_id, recorded_at);
+CREATE TABLE IF NOT EXISTS inventory_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sku text,
+  name text NOT NULL,
+  category text NOT NULL,
+  quantity real NOT NULL CHECK (quantity >= 0),
+  unit text NOT NULL,
+  unit_price real,
+  expires_at timestamptz NOT NULL,
+  device_id uuid REFERENCES iot_devices(id) ON DELETE SET NULL,
+  source text NOT NULL DEFAULT 'manual',
+  status text NOT NULL DEFAULT 'IN_STOCK' CHECK (status IN ('IN_STOCK','DISCOUNTED','DONATED','SOLD','WASTED')),
+  discount_pct integer,
+  donation_id uuid REFERENCES donations(id) ON DELETE SET NULL,
+  alerted_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS inventory_owner_idx ON inventory_items (owner_id, status, expires_at);
+CREATE TABLE IF NOT EXISTS ml_models (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  version text NOT NULL,
+  framework text NOT NULL,
+  payload text NOT NULL,
+  metrics text,
+  published_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  trained_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ml_models_name_version_idx ON ml_models (name, version);
+CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event text NOT NULL,
+  target_url text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS webhook_subscriptions_event_idx ON webhook_subscriptions (event);
+CREATE TABLE IF NOT EXISTS integration_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event text NOT NULL,
+  owner_ids text NOT NULL,
+  payload text NOT NULL,
+  attempts integer NOT NULL DEFAULT 0,
+  delivered_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS integration_events_pending_idx ON integration_events (delivered_at, created_at);
+-- Read-only, PII-free views for BI tools (Metabase, Apache Superset; see deploy/analytics).
+CREATE OR REPLACE VIEW analytics_donations_daily AS
+  SELECT date_trunc('day', created_at)::date AS day, category, status,
+         count(*)::int AS donations, sum(meals_estimate)::int AS meals_estimate, sum(quantity)::real AS quantity
+  FROM donations GROUP BY 1, 2, 3;
+CREATE OR REPLACE VIEW analytics_sensor_hourly AS
+  SELECT d.id AS device_id, d.kind, date_trunc('hour', r.recorded_at) AS hour,
+         avg(r.temperature)::real AS avg_temp, max(r.temperature)::real AS max_temp,
+         count(*) FILTER (WHERE r.anomaly)::int AS anomalies
+  FROM sensor_readings r JOIN iot_devices d ON d.id = r.device_id GROUP BY 1, 2, 3;
 `;
 
 /** Accounts that cannot self-register (admin) plus ready-made demo partners (DEMO_MODE only). */
@@ -481,7 +578,8 @@ function openPglite(): Opened {
   const dir = path.resolve(/*turbopackIgnore: true*/ process.env.DATABASE_DIR ?? "./.data/pglite");
   mkdirSync(path.dirname(dir), { recursive: true });
   acquireLock(dir);
-  const client = new PGlite(dir);
+  // pgvector powers the RAG vector store (lib/ai/retrieval/vector-store.ts).
+  const client = new PGlite(dir, { extensions: { vector } });
   return { db: drizzle({ client, schema }), migrate: () => migrate(client) };
 }
 

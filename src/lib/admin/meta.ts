@@ -46,6 +46,10 @@ export const ADMIN_ACTION_LABEL: Record<string, string> = {
   complete: "Recorded meals served for the NGO",
   password_change: "Changed password",
   login_locked: "Sign-in paused after failed attempts",
+  api_token_created: "Created an API token",
+  api_token_revoked: "Revoked an API token",
+  ml_model_published: "Published a machine-learning model",
+  api_assign_volunteer: "Offered a pickup to a volunteer (API)",
 };
 
 /** Activity log filter: what kind of record an entry is about. */
@@ -57,7 +61,7 @@ export const ACTIVITY_TARGETS = [
 ] as const;
 
 /** Entries that are about sign-in and account security rather than an admin decision. */
-export const SECURITY_ACTIONS = ["password_change", "login_locked"];
+export const SECURITY_ACTIONS = ["password_change", "login_locked", "api_token_created", "api_token_revoked"];
 
 /**
  * When something on the admin "Needs attention" list counts as stuck. Plain thresholds, no

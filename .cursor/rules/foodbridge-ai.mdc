@@ -1,0 +1,10 @@
+---
+description: Rules for the AI layer (LLM gateway, RAG, MCP, agents)
+globs: ["src/lib/ai/**", "src/lib/mcp/**", "mcp-servers/**", "agents/**"]
+alwaysApply: false
+---
+- Only `src/lib/ai/llm/*` calls a language model, always through `askStructured()` (zod-validated, provider fallback).
+- AI never decides: it must not write to the database, nor drive matching, expiry, safety or permissions.
+- Put the stable part of a prompt in `cachePrefix`. That turns on Anthropic prompt caching and Gemini context caching.
+- Retrieval goes through `retrieveChunks()` / `agenticRetrieve()` (`src/lib/ai/retrieval`). Pass the context through `graphifyContext()` to stay within the token budget.
+- MCP tools are role-scoped and use the same services as the UI. Python MCP servers only call `/api/v1` with a personal API token.

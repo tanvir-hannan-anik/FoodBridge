@@ -250,6 +250,7 @@ Pilot areas in Dhaka: **Dhanmondi, Mohammadpur, Mirpur and Gulshan–Banani**, w
 | Responsive & accessible UI (320–1440 px) | ✅ Done |
 | Data & reporting: admin/NGO reports, CSV exports | ✅ Done |
 | Production database support (hosted Postgres via `DATABASE_URL`) | ✅ Done |
+| AI & data platform (Segment 24): multi-LLM gateway with prompt caching, pgvector/graph/agentic RAG, REST API v1 + API tokens, MCP over 4 transports + 2 Python MCP servers, agents (AutoGen, OpenAI Agents SDK, Google ADK, Hermes), inventory intelligence with multi-format intake, IoT sensors, forecasting/anomaly/rule engine/model registry, Zapier/n8n webhooks, Python data platform + Airflow | ✅ Done (external services such as Neo4j, Airflow and Superset ship as code/config; see `docs/FEATURE_MAP.md`) |
 
 ### 6.2 Known gaps before launch
 

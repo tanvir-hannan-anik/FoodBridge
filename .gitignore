@@ -47,3 +47,9 @@ next-env.d.ts
 
 # graphify knowledge graph (local tool output)
 /graphify-out
+
+# Python (MCP servers, agents, data platform)
+__pycache__/
+*.pyc
+.venv/
+/data-platform/data/

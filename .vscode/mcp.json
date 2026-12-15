@@ -1,0 +1,34 @@
+{
+  "inputs": [
+    { "type": "promptString", "id": "foodbridge-token", "description": "FoodBridge personal API token (Profile → API tokens)", "password": true },
+    { "type": "promptString", "id": "supabase-token", "description": "Supabase personal access token", "password": true },
+    { "type": "promptString", "id": "supabase-ref", "description": "Supabase project ref" }
+  ],
+  "servers": {
+    "foodbridge": {
+      "type": "http",
+      "url": "http://localhost:3000/api/mcp",
+      "headers": { "Authorization": "Bearer ${input:foodbridge-token}" }
+    },
+    "foodbridge-stdio": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["tsx", "scripts/mcp-stdio.ts"],
+      "env": { "FOODBRIDGE_MCP_URL": "http://localhost:3000/api/mcp", "FOODBRIDGE_API_TOKEN": "${input:foodbridge-token}" }
+    },
+    "foodbridge-sse": { "type": "sse", "url": "http://localhost:8765/sse", "headers": { "Authorization": "Bearer ${input:foodbridge-token}" } },
+    "foodbridge-donation-mcp": { "type": "http", "url": "http://127.0.0.1:8811/mcp" },
+    "foodbridge-inventory-mcp": { "type": "http", "url": "http://127.0.0.1:8812/mcp" },
+    "supabase": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp-server-supabase@latest", "--read-only", "--project-ref=${input:supabase-ref}"],
+      "env": { "SUPABASE_ACCESS_TOKEN": "${input:supabase-token}" }
+    },
+    "filesystem": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${workspaceFolder}/docs", "${workspaceFolder}/data-platform"]
+    }
+  }
+}

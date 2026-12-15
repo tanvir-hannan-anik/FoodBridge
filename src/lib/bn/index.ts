@@ -8,6 +8,7 @@ import { COMMON } from "./common";
 import { DONOR } from "./donor";
 import { NGO } from "./ngo";
 import { NOTIFICATIONS } from "./notifications";
+import { PLATFORM } from "./platform";
 import { VOLUNTEER } from "./volunteer";
 
 export const BN: Record<string, string> = {
@@ -17,4 +18,5 @@ export const BN: Record<string, string> = {
   ...VOLUNTEER,
   ...ADMIN,
   ...NOTIFICATIONS,
+  ...PLATFORM,
 };

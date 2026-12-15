@@ -76,4 +76,6 @@ export const NOTIFICATIONS: Record<string, string> = {
   "The NGO confirmed it received “{food}”. Thank you!": "এনজিও “{food}” পাওয়ার কথা নিশ্চিত করেছে। ধন্যবাদ!",
   "The chat order “{food}” was cancelled. You don’t need to pick it up.": "চ্যাট অর্ডার “{food}” বাতিল হয়েছে। আপনাকে এটি সংগ্রহ করতে হবে না।",
   "The volunteer for the chat order “{food}” is no longer available. It’s back in Chat orders for you to assign again.": "চ্যাট অর্ডার “{food}”-এর স্বেচ্ছাসেবককে আর পাওয়া যাচ্ছে না। এটি আবার চ্যাট অর্ডারে ফিরে এসেছে, অন্য কাউকে দিন।",
+  "Your {kind} “{name}” is {what} ({temp} °C). Check the food inside.": "আপনার {kind} “{name}” {what} ({temp} °সে)। ভেতরের খাবার পরীক্ষা করুন।",
+  "“{name}” is at {n}% risk of going to waste. Suggested: {reason}": "“{name}” নষ্ট হওয়ার ঝুঁকি {n}%। পরামর্শ: {reason}",
 };

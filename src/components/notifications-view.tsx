@@ -79,6 +79,14 @@ const STYLE: Record<NotificationType, { tone: string; icon: string }> = {
     tone: "bg-brand-50 text-brand-700",
     icon: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12ZM8.5 12h.01M12 12h.01M15.5 12h.01",
   },
+  inventory_alert: {
+    tone: "bg-accent-100 text-accent-700",
+    icon: "M21 8 12 3 3 8v8l9 5 9-5ZM3 8l9 5 9-5M12 13v8",
+  },
+  sensor_alert: {
+    tone: "bg-red-50 text-red-700",
+    icon: "M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0Z",
+  },
   expiry_warning: {
     tone: "bg-accent-100 text-accent-700",
     icon: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",

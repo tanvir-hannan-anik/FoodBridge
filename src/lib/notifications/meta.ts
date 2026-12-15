@@ -59,6 +59,8 @@ export const NOTIFICATION_CATEGORY: Record<NotificationType, NotificationCategor
   need_response: "food_needed",
   chat_order_assigned: "volunteer_assigned",
   chat_order_update: "other",
+  inventory_alert: "expiry_warning",
+  sensor_alert: "expiry_warning",
 };
 
 /** Categories important enough to also send over outside channels (email, SMS, WhatsApp, Messenger). */

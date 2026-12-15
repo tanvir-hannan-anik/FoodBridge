@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { closeTask, offerNextVolunteer, onTaskAccepted, onTaskReleased } from "@/lib/dispatch/service";
 import { notify } from "@/lib/notifications/service";
+import { emitEvent } from "@/lib/webhooks/service";
 import { ACTIVE_STATUSES, CANCELLABLE, estimateMeals } from "./meta";
 import type { donationSchema } from "@/lib/validation";
 import type * as z from "zod";
@@ -99,6 +100,11 @@ export async function createDonation(
     await tx.insert(donationEvents).values({ donationId: row.id, status: "PENDING", actorId: donorId });
     const notice = DONOR_NOTICE.PENDING!;
     await notify(tx, donorId, row.id, notice.type, notice.message(input.foodType));
+    // Webhook outbox (Zapier / n8n REST hooks): no contact details or addresses in the payload.
+    await emitEvent(tx, "donation.created", [donorId], {
+      donationId: row.id, foodType: input.foodType, category: input.category, quantity: input.quantity, unit: input.unit,
+      expiresAt: input.expiresAt.toISOString(), pickupAt: input.pickupAt.toISOString(),
+    });
     return row.id;
   });
 }
@@ -194,6 +200,10 @@ export async function transitionInTx(tx: Tx, donationId: string, to: DonationSta
     actorId: opts.actorId,
     photoData: opts.photo?.data ?? null,
     photoType: opts.photo?.type ?? null,
+  });
+
+  await emitEvent(tx, "donation.status_changed", [updated.donorId, updated.ngoId, updated.volunteerId, before?.ngoId], {
+    donationId, foodType: updated.foodType, status: to, release, unmatch,
   });
 
   const food = updated.foodType;

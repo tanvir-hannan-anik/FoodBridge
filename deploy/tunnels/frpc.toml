@@ -1,0 +1,20 @@
+# frp client: expose the local FoodBridge app and MCP gateway through your own frps server.
+#   frpc -c deploy/tunnels/frpc.toml      (or: npm run tunnel -- frp)
+serverAddr = "{{ .Envs.FRP_SERVER_ADDR }}"
+serverPort = 7000
+auth.method = "token"
+auth.token = "{{ .Envs.FRP_TOKEN }}"
+
+[[proxies]]
+name = "foodbridge-app"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 3000
+subdomain = "foodbridge"
+
+[[proxies]]
+name = "foodbridge-mcp-gateway"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 8765
+subdomain = "foodbridge-mcp"

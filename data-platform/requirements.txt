@@ -1,0 +1,29 @@
+# FoodBridge data platform (Python 3.10+). Heavy extras are optional per module.
+httpx>=0.27
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.5
+psycopg[binary]>=3.2          # read-only analytics views (DATABASE_URL)
+# ML
+torch>=2.3                    # train_waste_mlp
+statsmodels>=0.14             # forecast fallback
+prophet>=1.1                  # optional: preferred forecaster
+# Storage
+duckdb>=1.1                   # warehouse
+deltalake>=0.20               # lakehouse (Delta Lake, no Spark)
+pyarrow>=16                   # required by deltalake
+neo4j>=5.20                   # graph DB
+pymongo>=4.8                  # NoSQL archive
+# Ingestion
+openpyxl>=3.1                 # XLSX
+lxml>=5.2                     # HTML tables (pandas.read_html)
+pypdf>=4.3                    # PDF text
+pytesseract>=0.3.13           # OCR (needs the tesseract binary, eng+ben)
+Pillow>=10.4
+faster-whisper>=1.0           # speech-to-text
+paho-mqtt>=2.1                # IoT MQTT bridge
+fastapi>=0.115                # OCR/STT service
+uvicorn>=0.30
+python-multipart>=0.0.9
+# Orchestration (install in the Airflow image, not locally)
+# apache-airflow>=2.10

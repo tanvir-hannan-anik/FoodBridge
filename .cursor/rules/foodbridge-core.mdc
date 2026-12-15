@@ -1,0 +1,13 @@
+---
+description: FoodBridge invariants — read before changing donation, matching, safety or auth code
+globs: ["src/**/*.ts", "src/**/*.tsx"]
+alwaysApply: true
+---
+- Product requirements: @FoodBridge_PRD.md. Full invariants: @CLAUDE.md. Agent guide: @AGENTS.md.
+- Every donation status change goes through `transitionDonation()` / `transitionInTx()` in `src/lib/donations/service.ts`. Never update `donations.status` directly.
+- MATCHED only via `allocateInTx()` (`src/lib/matching/service.ts`).
+- Always notify through `notify()` / `notifyAdmins()`. A new `NotificationType` needs `STYLE` and `NOTIFICATION_CATEGORY`.
+- Re-check auth in every page, action and route: `requireRole()` / `requireUser()` or `authenticateApi()` for `/api/v1`.
+- Enforce ownership inside the service query. Never trust ids from the client (`isId()`).
+- Schema change: `src/db/schema.ts` plus idempotent DDL under a new `-- Segment NN` comment in `src/db/index.ts`.
+- Services return an error string or `null` for business-rule failures. Actions turn that into `FormState`.

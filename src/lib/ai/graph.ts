@@ -9,15 +9,27 @@ import type { KnowledgeDoc } from "./knowledge";
 import { aiEnabled, askStructured, type ChatTurn } from "./provider";
 import { retrieve } from "./rag";
 import { answerWithMcp, liveDataTool } from "./mcp";
+import { runHermesAgent } from "./agents/hermes";
+import { isHermesModel } from "./llm/local";
+import { graphifyContext, knowledgePrefix } from "./optimize";
+import { knowledgeIndex, type RetrievedChunk } from "./retrieval";
+import { agenticRetrieve } from "./retrieval/agentic-rag";
 import { donationDraftSchema, needDraftSchema, type AssistantIntent, type AssistantReply, type DonationDraft, type NeedDraft, type Suggestion } from "./schemas";
 
 /*
  * The assistant as a LangGraph state machine:
  *
- *   START → classify ─┬─ question ──────→ retrieve → answer ─→ END
+ *   START → classify ─┬─ question ──────→ retrieve → answer ─→ END   (agentic RAG, see below)
  *                     ├─ donation_form ─→ draft_donation ────→ END   (donors)
  *                     ├─ request_form ──→ draft_request ─────→ END   (NGOs)
- *                     └─ my_updates ────→ gather → organise ──→ END
+ *                     ├─ my_updates ────→ gather → organise ──→ END
+ *                     └─ live_data ─────→ mcp_lookup ─────────→ END   (FoodBridge MCP tools)
+ *
+ * `retrieve` runs the agentic RAG sub-graph (retrieval/agentic-rag.ts: plan → hybrid retrieval
+ * [pgvector + Graph RAG + BM25] → grade → rewrite). `answer` sends the retrieved chunks through
+ * Graphify/Caveman compression, with the whole approved knowledge base as the cached prompt
+ * prefix (Anthropic prompt caching / Gemini context caching). `mcp_lookup` uses a Hermes
+ * function-calling loop when a local Hermes model is configured.
  *
  * The AI only answers, drafts and prioritises. Matching, expiry, food safety and permissions stay
  * rule-based elsewhere; nothing here writes to the database or acts for the user. Links in
@@ -30,6 +42,10 @@ const State = Annotation.Root({
   history: Annotation<ChatTurn[]>(),
   intent: Annotation<AssistantIntent>(),
   docs: Annotation<KnowledgeDoc[]>(),
+  /** Chunks found by agentic retrieval, best first. */
+  chunks: Annotation<RetrievedChunk[]>(),
+  /** Steps the agentic retriever took (plan / retrieve / grade / rewrite), for debugging. */
+  trace: Annotation<string[]>(),
   context: Annotation<UserContext | null>(),
   result: Annotation<Omit<AssistantReply, "intent" | "aiUsed"> | null>(),
   /** The user's interface language; replies follow it unless they clearly write in the other one. */
@@ -76,23 +92,33 @@ Classify the user's latest message:
   return { intent: allowed };
 }
 
-function retrieveDocs(s: S): Partial<S> {
+async function retrieveDocs(s: S): Promise<Partial<S>> {
   const lastUser = s.history.filter((t) => t.role === "user").at(-1)?.content ?? "";
-  return { docs: retrieve(`${s.input} ${lastUser}`, s.user.role) };
+  try {
+    const { chunks, trace } = await agenticRetrieve(s.input.length < 40 && lastUser ? `${s.input} ${lastUser}` : s.input, s.user.role);
+    if (chunks.length) return { chunks, trace };
+  } catch (error) {
+    console.warn("[rag] agentic retrieval failed, using keyword search:", error instanceof Error ? error.message : error);
+  }
+  return { chunks: [], docs: retrieve(`${s.input} ${lastUser}`, s.user.role) };
 }
 
 async function answer(s: S): Promise<Partial<S>> {
-  const docs = s.docs.map((d, i) => `<doc index="${i}" title="${d.title}">\n${d.body}\n</doc>`).join("\n");
+  // Agentic RAG chunks compressed with Graphify + Caveman; keyword-only fallback uses whole articles.
+  const context = s.chunks.length
+    ? graphifyContext(s.input, s.chunks, (await knowledgeIndex()).graph)
+    : { text: s.docs.map((d, i) => `<doc index="${i}" title="${d.title}">\n${d.body}\n</doc>`).join("\n"), sources: s.docs.map((d) => d.title) };
   const out = await askStructured(z.object({ answer: z.string(), usedDocs: z.array(z.number().int()) }), {
+    cachePrefix: knowledgePrefix(),
     system: `${base(s.lang)}
 The user is a ${s.user.role} called ${s.user.name.split(" ")[0]}. Today is ${today()}.
-Answer platform questions ONLY from these approved FoodWasteZero articles. If they don't cover it, say you're not sure and suggest contacting support@foodbridge.local. Keep it under 120 words; use short steps when explaining how to do something. List the indexes of the articles you used in usedDocs.
-<approved_docs>
-${docs}
-</approved_docs>`,
+Answer platform questions ONLY from the approved FoodWasteZero knowledge base above; the excerpts below were retrieved as most relevant to this question. If they don't cover it, say you're not sure and suggest contacting support@foodbridge.local. Keep it under 120 words; use short steps when explaining how to do something. List the indexes of the excerpts you used in usedDocs.
+<retrieved_excerpts>
+${context.text}
+</retrieved_excerpts>`,
     messages: conversation(s),
   });
-  const sources = [...new Set(out.usedDocs)].filter((i) => s.docs[i]).map((i) => s.docs[i].title);
+  const sources = [...new Set([...new Set(out.usedDocs)].filter((i) => context.sources[i]).map((i) => context.sources[i]))];
   return { result: { reply: out.answer, sources } };
 }
 
@@ -159,7 +185,9 @@ ${alerts || "(none)"}
 /* ---------------------------------------------------------------- graph */
 
 const graph = new StateGraph(State)
-  .addNode("mcp_lookup", async (s: S) => ({ result: await answerWithMcp(s.user, s.input, s.history, s.lang) }))
+  .addNode("mcp_lookup", async (s: S) => ({
+    result: isHermesModel() ? await runHermesAgent(s.user, s.input).catch(() => answerWithMcp(s.user, s.input, s.history, s.lang)) : await answerWithMcp(s.user, s.input, s.history, s.lang),
+  }))
   .addNode("classify", classify)
   .addNode("retrieve", retrieveDocs)
   .addNode("answer", answer)
@@ -214,6 +242,6 @@ async function runWithoutAi(user: User, input: string, lang: "en" | "bn"): Promi
 /** Runs one assistant turn for a signed-in user. */
 export async function runAssistant(user: User, input: string, history: ChatTurn[], lang: "en" | "bn" = "en"): Promise<AssistantReply> {
   if (!aiEnabled() && !liveDataTool(input)) return runWithoutAi(user, input, lang);
-  const final = await graph.invoke({ user, input, history, docs: [], context: null, result: null, lang }, { recursionLimit: 12 });
+  const final = await graph.invoke({ user, input, history, docs: [], chunks: [], trace: [], context: null, result: null, lang }, { recursionLimit: 12 });
   return { ...(final.result ?? { reply: "Sorry, I couldn’t work that out. Please try again." }), intent: final.intent, aiUsed: aiEnabled() };
 }

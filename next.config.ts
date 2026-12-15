@@ -33,7 +33,7 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   // PGlite ships a WASM Postgres build; load it from node_modules instead of bundling it.
-  serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector", "pg", "unpdf", "ws"],
   poweredByHeader: false,
   experimental: {
     serverActions: {
